@@ -36,6 +36,11 @@ app.set('trust proxy', true);
 
 const CODE_EQUIPE = process.env.CODE_EQUIPE || '';
 const CLE_BARRIERE = process.env.CLE_BARRIERE || '';
+// 32 octets en hexadecimal. Sert a relire le lien d'un CSE pour le lui
+// renvoyer ; sans elle, on ne retrouverait pas le jeton, dont la base ne
+// garde que l'empreinte et une copie chiffree.
+const CLE_CHIFFREMENT = /^[0-9a-f]{64}$/i.test(process.env.CLE_CHIFFREMENT || '')
+  ? Buffer.from(process.env.CLE_CHIFFREMENT, 'hex') : null;
 const JOURS = Number(process.env.JOURS_DE_VIE || 30);
 // Un lien de presentation sert au commercial lui-meme, le temps d'un
 // rendez-vous : il n'a aucune raison de survivre a la journee.
@@ -133,6 +138,27 @@ app.use((req, res, next) => {
 
 const empreinte = (jeton) => crypto.createHash('sha256').update(jeton).digest('hex');
 
+/* AES-256-GCM : chiffre et authentifie. Une valeur alteree en base ne se
+   dechiffre pas, au lieu de rendre un jeton faux. Forme rangee :
+   « iv.etiquette.donnees », en base64url. */
+function chiffrer(texte) {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', CLE_CHIFFREMENT, iv);
+  const donnees = Buffer.concat([c.update(texte, 'utf8'), c.final()]);
+  return [iv, c.getAuthTag(), donnees].map((b) => b.toString('base64url')).join('.');
+}
+
+function dechiffrer(range) {
+  try {
+    const [iv, etiquette, donnees] = String(range).split('.').map((b) => Buffer.from(b, 'base64url'));
+    const d = crypto.createDecipheriv('aes-256-gcm', CLE_CHIFFREMENT, iv);
+    d.setAuthTag(etiquette);
+    return Buffer.concat([d.update(donnees), d.final()]).toString('utf8');
+  } catch (e) {
+    return null;
+  }
+}
+
 function nouveauJeton() {
   // 24 octets : assez long pour qu'aucun tirage au hasard n'aboutisse, assez
   // court pour tenir dans une adresse qu'on copie dans un courriel.
@@ -181,6 +207,7 @@ app.post('/api/liens', (req, res) => exigeCodeEquipe(req, res, async () => {
     usage: pourEnvoi ? 'envoi' : 'presentation',
     parametres,
     empreinte: empreinte(jeton),
+    jetonChiffre: pourEnvoi ? chiffrer(jeton) : null,
     heures: pourEnvoi ? JOURS * 24 : HEURES_PRESENTATION,
   });
 
@@ -219,7 +246,17 @@ app.get('/api/verifier', (req, res) => exigeCleBarriere(req, res, async () => {
 /* ── Le tableau de bord ───────────────────────────────────────────── */
 
 app.get('/api/liste', (req, res) => exigeCodeEquipe(req, res, async () => {
-  res.json({ liens: await listerLiens(req.query.presentation) });
+  const maintenant = new Date();
+  const liens = (await listerLiens(req.query.presentation)).map((l) => {
+    const { empreinte_jeton, jeton_chiffre, ...visible } = l;
+    // Le lien n'est rendu que s'il marche encore : un lien coupe ou perime
+    // ne sert a rien a renvoyer, et moins il circule, mieux c'est.
+    const vivant = !l.coupe_le && new Date(l.expire_le) >= maintenant;
+    const jeton = vivant && jeton_chiffre ? dechiffrer(jeton_chiffre) : null;
+    const p = PRESENTATIONS[l.presentation];
+    return { ...visible, url: jeton && p ? `${p.base}/c/${jeton}` : null };
+  });
+  res.json({ liens });
 }));
 
 app.get('/api/liens/:id/consultations', (req, res) => exigeCodeEquipe(req, res, async () => {
@@ -258,6 +295,7 @@ const manquants = [
   !process.env.DATABASE_URL && 'DATABASE_URL',
   !CODE_EQUIPE && 'CODE_EQUIPE',
   !CLE_BARRIERE && 'CLE_BARRIERE',
+  !CLE_CHIFFREMENT && 'CLE_CHIFFREMENT (64 caracteres hexadecimaux)',
 ].filter(Boolean);
 
 if (manquants.length) {

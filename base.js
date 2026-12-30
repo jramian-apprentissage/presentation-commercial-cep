@@ -48,6 +48,12 @@ export async function poserLeSchema() {
     alter table liens add column if not exists parametres jsonb not null default '{}'::jsonb;
     alter table liens alter column client drop not null;
 
+    -- Le jeton chiffre, pour pouvoir renvoyer un lien a un CSE qui l'a
+    -- perdu. Chiffre avec CLE_CHIFFREMENT, rangee dans les variables du
+    -- service et jamais en base : une copie de la base seule ne rend aucun
+    -- lien utilisable. Vide pour les liens de presentation, jamais relus.
+    alter table liens add column if not exists jeton_chiffre text;
+
     create table if not exists consultations (
       id        bigserial   primary key,
       lien_id   uuid        not null references liens(id) on delete cascade,
@@ -83,13 +89,13 @@ export async function listerLiens(presentation) {
   return rows;
 }
 
-export async function creerLien({ presentation, client, commercial, usage, parametres, empreinte, heures }) {
+export async function creerLien({ presentation, client, commercial, usage, parametres, empreinte, jetonChiffre, heures }) {
   const { rows } = await bassin.query(
-    `insert into liens (presentation, client, commercial, usage, parametres, empreinte_jeton, expire_le)
-     values ($1, $2, $3, $4, $5, $6, now() + ($7 || ' hours')::interval)
+    `insert into liens (presentation, client, commercial, usage, parametres, empreinte_jeton, jeton_chiffre, expire_le)
+     values ($1, $2, $3, $4, $5, $6, $7, now() + ($8 || ' hours')::interval)
      returning *`,
     [presentation, client || null, commercial || null, usage,
-     JSON.stringify(parametres || {}), empreinte, String(heures)],
+     JSON.stringify(parametres || {}), empreinte, jetonChiffre || null, String(heures)],
   );
   return rows[0];
 }

@@ -69,6 +69,8 @@ export function pageTableauDeBord({ presentations, interlocuteurs, participation
           color:var(--navy); }
   .b-fin:hover{ border-color:var(--navy); }
   .b-fin.danger:hover{ border-color:var(--rose); color:var(--rose); }
+  td.boutons{ white-space:nowrap; text-align:right; }
+  td.boutons .b-fin + .b-fin{ margin-left:6px; }
 
   label{ display:block; margin:0 0 5px; font-size:12.5px; font-weight:700; }
   input,select{ width:100%; height:42px; padding:0 12px; font-family:var(--font);
@@ -414,6 +416,24 @@ export function pageTableauDeBord({ presentations, interlocuteurs, participation
         cases[4].appendChild(el('span', 'petit', 'jamais ouvert'));
       }
       cases[5].appendChild(el('span', 'etat etat--' + cle, mot));
+      cases[6].className = 'boutons';
+
+      // Le lien d'un CSE qui l'a perdu, pour le lui renvoyer. Le service ne
+      // le rend que tant qu'il marche.
+      if (l.url) {
+        const bc = el('button', 'b-fin', 'Copier le lien');
+        bc.title = l.url;
+        bc.addEventListener('click', async () => {
+          try { await navigator.clipboard.writeText(l.url); }
+          catch (e) {
+            const t = el('textarea'); t.value = l.url; document.body.appendChild(t);
+            t.select(); document.execCommand('copy'); t.remove();
+          }
+          bc.textContent = 'Copié';
+          setTimeout(() => { bc.textContent = 'Copier le lien'; }, 1400);
+        });
+        cases[6].appendChild(bc);
+      }
 
       if (!l.coupe_le && new Date(l.expire_le) >= new Date()) {
         const b = el('button', 'b-fin danger', 'Couper');

@@ -27,8 +27,11 @@ client ne dit rien de lisible.
 
 ## Ce qui n'est pas enregistre
 
-- **Le jeton.** Seule son empreinte SHA-256 vit en base. Si la base fuitait,
-  personne n'en ressortirait de liens qui marchent.
+- **Le jeton en clair.** La base garde son empreinte SHA-256 (pour verifier)
+  et, pour les liens envoyes, une copie chiffree en AES-256-GCM (pour pouvoir
+  renvoyer un lien perdu depuis le tableau de bord). La cle est dans les
+  variables du service, pas en base : une copie de la base seule ne rend
+  aucun lien utilisable.
 - **L'adresse IP du client.** Une consultation retient la date et le type
   d'appareil (ordinateur, mobile, tablette), rien de plus.
 
@@ -39,10 +42,11 @@ client ne dit rien de lisible.
 | `DATABASE_URL`       | la base Postgres du projet                         |
 | `CODE_EQUIPE`        | le code tape par les commerciaux                   |
 | `CLE_BARRIERE`       | le secret partage avec les barrieres Vercel        |
+| `CLE_CHIFFREMENT`    | chiffre le jeton, pour renvoyer un lien perdu      |
 | `JOURS_DE_VIE`       | duree d'un lien envoye (30 par defaut)             |
 | `HEURES_PRESENTATION`| duree d'un lien de presentation (12 par defaut)    |
 | `BASE_CE_PREMIUM`    | l'adresse de la presentation CE Premium            |
 | `BASE_DUOPILOT`      | l'adresse de la presentation DuoPilot              |
 
-Le service refuse de demarrer si l'une des trois premieres manque : mieux
+Le service refuse de demarrer si l'une des quatre premieres manque : mieux
 vaut un service eteint qu'une barriere ouverte.
