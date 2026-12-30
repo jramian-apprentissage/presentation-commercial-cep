@@ -110,6 +110,10 @@ export function pageTableauDeBord({ presentations, interlocuteurs, participation
 
   #verrou{ position:fixed; inset:0; display:grid; place-items:center;
            background:var(--paper); z-index:10; padding:22px; }
+  /* « display:grid » ci-dessus l'emporte sur le « display:none » que le
+     navigateur attache a l'attribut hidden : sans cette ligne, le voile
+     d'acces reste affiche par-dessus un tableau de bord pourtant ouvert. */
+  #verrou[hidden]{ display:none; }
   #verrou .carte{ width:min(390px,100%); margin:0; }
 
   @media (max-width:720px){
